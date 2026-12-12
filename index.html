@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>运动提取 · Motion Extraction</title>
+<style>
+  :root{
+    --bg:#000;
+    --card:rgba(255,255,255,.06);
+    --hair:rgba(255,255,255,.12);
+    --text:#f5f5f7;
+    --sub:#98989f;
+    --accent:#0A84FF;
+    --fill:rgba(120,120,128,.16);
+    --track:rgba(120,120,128,.32);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:var(--bg)}
+  body{
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","Noto Sans SC",sans-serif;
+    min-height:100vh;
+    padding:24px 18px 36px;
+    max-width:680px;
+    margin:0 auto;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  /* ---------- 标题 ---------- */
+  header{margin:4px 2px 20px}
+  header h1{
+    font-size:28px;font-weight:700;letter-spacing:-0.02em;line-height:1.15;
+  }
+  header p{color:var(--sub);font-size:15px;margin-top:6px;line-height:1.5}
+
+  /* ---------- 画面舞台 ---------- */
+  .stage{
+    position:relative;width:100%;
+    border-radius:24px;overflow:hidden;background:#000;
+    border:1px solid var(--hair);
+    aspect-ratio:4/3;
+    box-shadow:0 24px 60px rgba(0,0,0,.55);
+  }
+  #out{display:block;position:absolute;left:0;top:0}
+  .badge{
+    position:absolute;top:12px;left:12px;
+    background:rgba(255,255,255,.10);color:var(--sub);
+    font-size:12px;padding:6px 12px;border-radius:999px;
+    backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  }
+  .fs-exit{
+    position:absolute;top:12px;right:12px;z-index:10;
+    background:rgba(255,255,255,.10);color:#f5f5f7;
+    border:1px solid transparent;border-radius:999px;
+    padding:7px 14px;font-size:13px;cursor:pointer;
+    backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  }
+  /* 全屏取景 */
+  body.fs header, body.fs .controls, body.fs footer{display:none}
+  body.fs .stage{
+    position:fixed;inset:0;width:100%;height:100%;
+    aspect-ratio:auto;border-radius:0;border:none;
+    z-index:100;box-shadow:none;
+  }
+
+  /* ---------- 控制面板 ---------- */
+  .controls{
+    margin-top:18px;
+    background:var(--card);
+    border:1px solid var(--hair);
+    border-radius:22px;
+    padding:22px 20px;
+    display:grid;gap:24px;
+    backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);
+  }
+
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  button{
+    flex:1;min-width:0;
+    background:var(--fill);color:var(--text);
+    border:1px solid transparent;border-radius:999px;
+    padding:13px 16px;font-size:16px;font-weight:500;cursor:pointer;
+    transition:opacity .2s,transform .1s;
+  }
+  button:active{opacity:.7;transform:scale(.98)}
+  button.primary{background:#f5f5f7;color:#000;font-weight:600}
+  button[disabled]{opacity:.35;cursor:not-allowed}
+
+  .field{display:grid;gap:10px}
+  .field label{
+    font-size:15px;color:var(--text);
+    display:flex;justify-content:space-between;align-items:center;
+  }
+  .field label span{color:var(--sub);font-weight:500;font-variant-numeric:tabular-nums}
+
+  select{
+    width:100%;background:var(--fill);color:var(--text);
+    border:1px solid var(--hair);border-radius:12px;
+    padding:12px 14px;font-size:15px;cursor:pointer;outline:none;
+  }
+  select:disabled{opacity:.45;cursor:not-allowed}
+  select option{background:#1c1f26;color:var(--text)}
+
+  /* ---------- iOS 风格滑块 ---------- */
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:28px;background:transparent;cursor:pointer}
+  input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:var(--track)}
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:#fff;
+    margin-top:-9px;border:none;box-shadow:0 1px 5px rgba(0,0,0,.45);
+  }
+  input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:var(--track)}
+  input[type=range]::-moz-range-thumb{width:22px;height:22px;border:none;border-radius:50%;background:#fff}
+
+  /* ---------- iOS 开关 ---------- */
+  .check{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--text)}
+  .check input{
+    appearance:none;-webkit-appearance:none;
+    width:51px;height:31px;border-radius:999px;
+    background:var(--track);position:relative;cursor:pointer;
+    margin-left:auto;transition:background .25s;
+  }
+  .check input::before{
+    content:'';position:absolute;top:2.5px;left:2.5px;width:26px;height:26px;
+    border-radius:50%;background:#fff;transition:left .25s;
+    box-shadow:0 2px 6px rgba(0,0,0,.3);
+  }
+  .check input:checked{background:var(--accent)}
+  .check input:checked::before{left:22.5px}
+
+  .msg{font-size:13px;color:#ff6b6b;min-height:18px;margin-top:2px}
+  footer{margin-top:18px;color:var(--sub);font-size:12px;line-height:1.7;padding:0 2px}
+  video{display:none}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>运动提取</h1>
+  <p>本地实时计算，只点亮画面中正在移动或变化的部分。</p>
+</header>
+
+<div class="stage">
+  <canvas id="out"></canvas>
+  <div class="badge" id="badge">未开启摄像头</div>
+  <button id="btnExitFs" class="fs-exit" style="display:none">退出全屏</button>
+</div>
+
+<div class="controls">
+  <div class="row">
+    <button id="btnFs" disabled>全屏</button>
+    <button id="btnBg" disabled>重置背景</button>
+  </div>
+
+  <div class="field">
+    <label>摄像头 <span id="camCount"></span></label>
+    <select id="camSelect" disabled></select>
+  </div>
+
+  <div class="field">
+    <label>灵敏度 <span id="valThreshold">25</span></label>
+    <input type="range" id="threshold" min="5" max="80" value="25">
+  </div>
+
+  <div class="field">
+    <label>运动留痕 <span id="valDecay">0.15</span></label>
+    <input type="range" id="decay" min="0.03" max="0.6" step="0.01" value="0.15">
+  </div>
+
+  <div class="field">
+    <label>背景更新速度 <span id="valLearn">0.08</span></label>
+    <input type="range" id="learn" min="0.02" max="0.2" step="0.01" value="0.08">
+  </div>
+
+  <div class="field">
+    <label>原画面叠加 <span id="valOverlay">0%</span></label>
+    <input type="range" id="overlay" min="0" max="100" value="0">
+  </div>
+
+  <div class="field" style="gap:14px">
+    <label class="check">自动背景<input type="checkbox" id="autoBg" checked></label>
+  </div>
+
+  <div class="msg" id="msg"></div>
+</div>
+
+<footer>
+  摄像头调用需页面运行在 HTTPS 或 localhost 环境；所有计算均在本机浏览器完成，画面不会上传服务器。
+</footer>
+
+<video id="video" playsinline autoplay muted></video>
+
+<script>
+(function(){
+  "use strict";
+
+  const video    = document.getElementById('video');
+  const out      = document.getElementById('out');
+  const outCtx   = out.getContext('2d');
+  const badge    = document.getElementById('badge');
+  const msg      = document.getElementById('msg');
+
+  const src      = document.createElement('canvas');
+  const sctx     = src.getContext('2d', {willReadFrequently:true});
+  const trail    = document.createElement('canvas');
+  const tctx     = trail.getContext('2d');
+  const motion   = document.createElement('canvas');
+  const mctx     = motion.getContext('2d', {willReadFrequently:true});
+
+  const camSelect = document.getElementById('camSelect');
+  const camCount  = document.getElementById('camCount');
+
+  const state = {
+    running:false,
+    stream:null,
+    deviceId:null,
+    w:0, h:0,
+    threshold:25,
+    decay:0.15,
+    overlay:0,
+    fs:false,
+    autoBg:true,
+    learn:0.08,
+    bgData:null,
+    maskImg:null,
+    frames:0, lastFps:0, fpsTime:0
+  };
+
+  // ---------- 工具 ----------
+  function setSize(){
+    const vw = video.videoWidth || 1920;
+    const vh = video.videoHeight || 1080;
+    const maxW = 720; // 内部处理宽度：720p 兼顾清晰度与帧率，展示层按比例放大铺满
+    state.w = Math.min(maxW, vw);
+    state.h = Math.round(vh * state.w / vw);
+    [src, trail, motion, out].forEach(c=>{
+      c.width = state.w; c.height = state.h;
+    });
+    state.maskImg = mctx.createImageData(state.w, state.h);
+  }
+
+  // 保持画面宽高比，按 cover 方式铺满舞台，居中裁剪溢出，避免拉伸变形
+  function fitCanvas(){
+    const stage = document.querySelector('.stage');
+    const sw = stage.clientWidth, sh = stage.clientHeight;
+    if(!sw || !sh) return;
+    const vw = video.videoWidth || state.w;
+    const vh = video.videoHeight || state.h;
+    const frameA = vw / vh, stageA = sw / sh;
+    let cw, ch;
+    if(stageA > frameA){ cw = sw; ch = sw / frameA; }
+    else { ch = sh; cw = sh * frameA; }
+    out.style.width  = cw + 'px';
+    out.style.height = ch + 'px';
+    out.style.left   = ((sw - cw) / 2) + 'px';
+    out.style.top    = ((sh - ch) / 2) + 'px';
+  }
+
+  function captureBackground(){
+    sctx.drawImage(video,0,0,state.w,state.h);
+    const d = sctx.getImageData(0,0,state.w,state.h);
+    state.bgData = new Uint8ClampedArray(d.data);
+    tctx.clearRect(0,0,state.w,state.h);
+  }
+
+  // 枚举本机摄像头，填充下拉列表；只保留物理单镜头，剔除系统融合分组
+  async function refreshCameras(){
+    if(!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const GROUP_RE = /双镜头|三镜头|双广角|三摄|双摄/;
+    const all = devices.filter(d=>d.kind === 'videoinput');
+    // 名称可读时过滤融合分组；名称为空（未授权）时先全部保留，避免列表为空
+    const cams = all.filter(d=>{
+      const label = d.label || '';
+      return label ? !GROUP_RE.test(label) : true;
+    });
+    const list = cams.length ? cams : all;
+    const prev = state.deviceId || camSelect.value;
+    camSelect.innerHTML = '';
+    list.forEach((c,i)=>{
+      const opt = document.createElement('option');
+      opt.value = c.deviceId;
+      opt.textContent = c.label || ('摄像头 ' + (i+1));
+      camSelect.appendChild(opt);
+    });
+    if(prev && [...camSelect.options].some(o=>o.value === prev)) camSelect.value = prev;
+    state.deviceId = camSelect.value || null;
+    camCount.textContent = list.length + ' 个';
+  }
+
+  // ---------- 摄像头 ----------
+  async function startCamera(){
+    stopStream();
+    msg.textContent = '';
+    const videoCons = { width:{ideal:1920}, height:{ideal:1080} };
+    if(state.deviceId){
+      videoCons.deviceId = { exact: state.deviceId };
+    }else{
+      videoCons.facingMode = 'environment';
+    }
+    const constraints = { audio:false, video: videoCons };
+    try{
+      state.stream = await navigator.mediaDevices.getUserMedia(constraints);
+      video.srcObject = state.stream;
+      await video.play();
+      setSize();
+      captureBackground();
+      fitCanvas();
+      state.running = true;
+      state.frames = 0; state.fpsTime = performance.now();
+      requestAnimationFrame(loop);
+      camSelect.disabled = false;
+      document.getElementById('btnFs').disabled = false;
+      document.getElementById('btnBg').disabled = false;
+      refreshCameras();
+    }catch(e){
+      msg.textContent = '无法开启摄像头：' + (e.name || e.message) + '（请检查权限与 HTTPS 环境）';
+    }
+  }
+
+  function stopStream(){
+    if(state.stream){
+      state.stream.getTracks().forEach(t=>t.stop());
+      state.stream = null;
+    }
+    video.srcObject = null;
+  }
+
+  function stopCamera(){
+    state.running = false;
+    stopStream();
+    if(state.fs) setFs(false);
+    outCtx.fillStyle='#000';
+    outCtx.fillRect(0,0,state.w,state.h);
+    badge.textContent = '未开启摄像头';
+    camSelect.disabled = true;
+    document.getElementById('btnFs').disabled = true;
+    document.getElementById('btnBg').disabled = true;
+  }
+
+  // ---------- 主循环 ----------
+  function loop(){
+    if(!state.running) return;
+
+    if(video.readyState >= 2){
+      sctx.drawImage(video,0,0,state.w,state.h);
+      const cur = sctx.getImageData(0,0,state.w,state.h);
+      const cd = cur.data;
+      let bd = state.bgData;
+      if(!bd){ state.bgData = bd = new Uint8ClampedArray(cd); }
+
+      const md = state.maskImg.data;
+      const cr=255, cg=255, cb=255; // 运动部分固定白色
+      const th = state.threshold;
+      const fast = state.learn;
+      const slow = state.learn * 0.2;
+      const adapt = state.autoBg;
+
+      for(let i=0;i<cd.length;i+=4){
+        const dr = Math.abs(cd[i]  - bd[i]);
+        const dg = Math.abs(cd[i+1]- bd[i+1]);
+        const db = Math.abs(cd[i+2]- bd[i+2]);
+        const diff = (dr+dg+db)/3;
+
+        if(diff > th){
+          const a = Math.min(255, (diff-th)*6);
+          md[i]   = cr;
+          md[i+1] = cg;
+          md[i+2] = cb;
+          md[i+3] = a;
+          if(adapt){
+            bd[i]   += (cd[i]  - bd[i])   * slow;
+            bd[i+1] += (cd[i+1]- bd[i+1]) * slow;
+            bd[i+2] += (cd[i+2]- bd[i+2]) * slow;
+          }
+        }else{
+          md[i+3] = 0;
+          if(adapt){
+            bd[i]   += (cd[i]  - bd[i])   * fast;
+            bd[i+1] += (cd[i+1]- bd[i+1]) * fast;
+            bd[i+2] += (cd[i+2]- bd[i+2]) * fast;
+          }
+        }
+      }
+
+      mctx.putImageData(state.maskImg,0,0);
+
+      tctx.globalCompositeOperation='destination-out';
+      tctx.fillStyle = 'rgba(0,0,0,' + state.decay + ')';
+      tctx.fillRect(0,0,state.w,state.h);
+      tctx.globalCompositeOperation='lighter';
+      tctx.drawImage(motion,0,0);
+
+      outCtx.globalCompositeOperation='source-over';
+      outCtx.fillStyle='#000';
+      outCtx.fillRect(0,0,state.w,state.h);
+      if(state.overlay > 0){
+        outCtx.globalAlpha = state.overlay;
+        outCtx.drawImage(src,0,0);
+        outCtx.globalAlpha = 1;
+      }
+      outCtx.globalCompositeOperation='lighter';
+      outCtx.drawImage(trail,0,0);
+
+      state.frames++;
+      const now = performance.now();
+      if(now - state.fpsTime >= 1000){
+        state.lastFps = Math.round(state.frames * 1000 / (now - state.fpsTime));
+        state.frames = 0;
+        state.fpsTime = now;
+        badge.textContent = state.lastFps + ' FPS · ' + state.w + '×' + state.h;
+      }
+    }
+    requestAnimationFrame(loop);
+  }
+
+  // ---------- 控件绑定 ----------
+  const $ = id => document.getElementById(id);
+
+  camSelect.addEventListener('change', ()=>{
+    state.deviceId = camSelect.value || null;
+    startCamera();
+  });
+  $('btnBg').addEventListener('click', captureBackground);
+
+  $('threshold').addEventListener('input', e=>{
+    state.threshold = +e.target.value;
+    $('valThreshold').textContent = e.target.value;
+  });
+  $('decay').addEventListener('input', e=>{
+    state.decay = +e.target.value;
+    $('valDecay').textContent = e.target.value;
+  });
+  $('learn').addEventListener('input', e=>{
+    state.learn = +e.target.value;
+    $('valLearn').textContent = e.target.value;
+  });
+  $('overlay').addEventListener('input', e=>{
+    state.overlay = +e.target.value / 100;
+    $('valOverlay').textContent = e.target.value + '%';
+  });
+  $('autoBg').addEventListener('change', e=>{ state.autoBg = e.target.checked; });
+
+  const btnFs = $('btnFs'), btnExitFs = $('btnExitFs');
+  function setFs(on){
+    state.fs = on;
+    document.body.classList.toggle('fs', on);
+    btnExitFs.style.display = on ? 'block' : 'none';
+    btnFs.textContent = on ? '退出全屏' : '全屏';
+    requestAnimationFrame(fitCanvas);
+    if(on){
+      document.documentElement.requestFullscreen?.().catch(()=>{});
+    }else if(document.fullscreenElement){
+      document.exitFullscreen?.().catch(()=>{});
+    }
+  }
+  btnFs.addEventListener('click', ()=> setFs(!state.fs));
+  btnExitFs.addEventListener('click', ()=> setFs(false));
+
+  window.addEventListener('resize', fitCanvas);
+  window.addEventListener('orientationchange', ()=> setTimeout(fitCanvas, 200));
+  window.addEventListener('beforeunload', stopStream);
+  if(navigator.mediaDevices){
+    navigator.mediaDevices.addEventListener('devicechange', refreshCameras);
+  }
+  refreshCameras();
+  fitCanvas();
+  startCamera(); // 进入页面自动请求摄像头权限
+})();
+</script>
+</body>
+</html>
