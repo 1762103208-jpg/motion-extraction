@@ -6,7 +6,7 @@
 
 ## 在线演示
 
-🔗 **[打开实时 Demo](https://4ktvda0ph1v4u.doubao.link/app/app_17kunutmgnb)**
+🔗 **[打开实时 Demo](https://1762103208-jpg.github.io/motion-extraction/)**
 
 > 摄像头需要在 **HTTPS 或 localhost** 环境下调用；首次打开请在系统弹窗中允许摄像头权限。
 
